@@ -14,7 +14,7 @@ This README is the landing page and the **specification of the interface** (mast
 own README with everything that is specific to the family: the instances of the device, their settings and the status of
 the implementation.
 
-> **Status: design.** No implementation exists yet, the interface below is a proposal. Stories and branches follow.
+> **Status: implemented for STM32H5** (branch `Dev/STM32H5`, version 1.0.0), **not verified on hardware**. The interface below is the specification of the master; the deviations of the STM32H5 branch and its specifics are listed in the section "STM32H5 implementation".
 
 ---
 
@@ -72,7 +72,7 @@ master.
 
 | Family | Branch | Controller | Status |
 |---|---|---|---|
-| STM32H5 | `Dev/STM32H5` | `GTZC1`: TZSC, MPCBB1 / MPCBB2 (SRAM blocks), watermark controllers of the OCTOSPI, the FMC and the backup SRAM, TZIC; STM32H503 has the privilege protection only (the global privilege controller) | planned (first) |
+| STM32H5 | `Dev/STM32H5` | `GTZC1`: TZSC, MPCBB1 to MPCBB5 (SRAM blocks), watermark controllers of the OCTOSPI, the FMC and the backup SRAM, TZIC; STM32H503 has the privilege protection only (the global privilege controller) | implemented (not verified on hardware) |
 | STM32U5 | `Dev/STM32U5` | `GTZC1`, `GTZC2` (the domains), TZSC, MPCBB, watermark controllers, TZIC | planned |
 | STM32U3 | `Dev/STM32U3` | `GTZC` | planned |
 | STM32G4, STM32L4, STM32H7, STM32F4, STM32F7 | `Dev/STM32G4` ... | no TrustZone on the device - the module is a stub that returns `GTZC_REQUEST_ERROR` | planned |
@@ -180,6 +180,88 @@ static void App_IllegalAccess( gtzc_Periph_t periph )
   (the OtfDec module) is a separate protection.
 - **Not part of the first version:** the dynamic reassignment of the peripherals between the worlds during the run, the
   attribution of the Cortex-M33 SAU, the partitioning of the flash.
+
+---
+
+## STM32H5 implementation
+
+Branch `Dev/STM32H5`. The module is the only code that accesses the `GTZC1` registers; the clock goes through Rcc, the interrupt through
+Nvic, the TrustZone state is read from Flash. The registers are accessed in a private component (`Gtzc_Reg.c`, `Gtzc_Reg.h`), the register
+addresses are built from the CMSIS structures, the bit of every peripheral and of every illegal access source comes from the CMSIS group macros
+(`GTZC_CFGRx_<NAME>_Pos`) of the device line, so a list contains exactly the items the device line has.
+
+### Resources of the device lines
+
+| Line | TrustZone | Peripherals (`gtzc_Periph_t`) | Illegal access sources (`gtzc_IllegalSource_t`) | SRAMs with MPCBB (blocks of 512 bytes) | Watermark regions |
+|---|---|---|---|---|---|
+| STM32H503 | privilege only (no TZIC, no security attributes) | 33 | 0 | SRAM1, SRAM2 (16 + 16 Kbytes) | BKPSRAM (2 Kbytes) |
+| STM32H523, STM32H533 | yes | 51, 53 | 72, 75 | SRAM1 to SRAM3 (128 + 80 + 64 Kbytes) | OCTOSPI1 A/B, FMC NOR A/B, FMC NAND, BKPSRAM (2 Kbytes) |
+| STM32H543, STM32H553 | yes | 56, 59 | 78, 82 | SRAM1 to SRAM3 (128 + 80 + 96 Kbytes) | as H523 and FMC SDRAM 1 and 2, BKPSRAM (2 Kbytes) |
+| STM32H562, STM32H563, STM32H573 | yes | 70, 73, 75 | 91, 94, 97 | SRAM1 to SRAM3 (256 + 64 + 320 Kbytes) | as H543, BKPSRAM (4 Kbytes) |
+| STM32H5E4, STM32H5E5, STM32H5F4, STM32H5F5 | yes | 86, 87, 89, 90 | 113, 114, 118, 119 | SRAM1 to SRAM5 (256 + 128 + 384 + 384 + 384 Kbytes) | as H562 and OCTOSPI2 A/B |
+
+A watermark region is one subregion (A or B) of the watermark controller of a memory. The granularity is 128 Kbytes for the external memory
+windows (256 Mbytes each) and 32 bytes for the backup SRAM; a range is rounded **inwards** and the call is rejected when nothing is left.
+The subregions A and B of the OCTOSPI1, the OCTOSPI2 and the FMC NOR bank must not overlap (the check reads the other subregion).
+
+### Secure and nonsecure state
+
+The project builds are nonsecure. The security attributes and the TZIC can be written by secure code only, therefore:
+
+- `__ARM_FEATURE_CMSE` equal to 3 (secure state build, the compiler option `-mcmse` and the secure register aliases) selects the secure state; every
+  other build is nonsecure. The TrustZone state (`TZEN`) is read from the Flash module in `Gtzc_Init`, **`Flash_Init` has to be called before
+  `Gtzc_Init`** (otherwise `Gtzc_Init` returns `GTZC_REQUEST_ERROR`).
+- *Secure access* means: secure state build **and** TrustZone enabled. The following functions return `GTZC_REQUEST_ERROR` without it: every
+  function of the illegal access group and `Gtzc_Set_IrqPriority` / `Gtzc_Get_IrqPriority` (the TZIC and the interrupt belong to the secure
+  state), `Gtzc_Set_WatermarkRegion` / `Gtzc_Get_WatermarkRegion` (secure privileged registers) and `Gtzc_Set_ConfigLock` / `Gtzc_Get_LockState` (on the
+  lines with the TrustZone).
+- The attribute functions (`Gtzc_Set_PeriphAttribute`, `Gtzc_Set_SramBlockAttribute`, `Gtzc_Set_SramRangeAttribute`, the lists of `Gtzc_Init`) change
+  the privilege attribute from any state, but a **change of the security attribute** needs the secure access: without it a request that would
+  change the security attribute is rejected before a register is written (a request for the attribute the resource already has is accepted).
+  The getters (`Gtzc_Get_PeriphAttribute`, `Gtzc_Get_SramBlockAttribute`) work in every state.
+- STM32H503 has no security attribute: only `GTZC_NON_SECURE` is accepted, everything is privilege configuration from privileged code.
+- Every write is verified by reading the register back; a locked configuration ignores the write and the call returns `GTZC_REQUEST_ERROR`.
+  A request is checked completely before the first register of the request is written; `Gtzc_Init` checks the whole configuration (enumerations,
+  ranges, the secure access, overlaps against the current state) before it writes the first register.
+
+### Deviations from the specification above
+
+- The illegal access functions take and the callback reports `gtzc_IllegalSource_t` (not `gtzc_Periph_t`): the TZIC reports also the always secure
+  resources (RCC, PWR, FLASH, SBS, EXTI, GPDMA, TZSC, TZIC, ...) and the memories (SRAM1 to SRAM5, the MPCBB registers, the external memories,
+  the backup SRAM) which have no attribute in the TZSC, so a single list would accept items that the attribute functions can not use.
+  The names are `GTZC_SOURCE_<NAME>`; the list is empty on STM32H503.
+- `gtzc_Master_t` is empty (`GTZC_MASTER_CNT` is 0) and `Gtzc_Set_MasterAttribute` always returns `GTZC_REQUEST_ERROR`: the securable masters of
+  the STM32H5 (Ethernet, SDMMC1, SDMMC2) take their attributes from the peripheral attribute (`GTZC_PERIPH_ETHERNET`, `GTZC_PERIPH_SDMMC1`, ...), the
+  GPDMA masters from their own channel registers.
+- `Gtzc_Set_SramBlockAttribute` takes a block index (`gtzc_BlockIdx_t`); an address of an SRAM (`Gtzc_Set_SramRangeAttribute`, the SRAM table of the
+  configuration) can be given in the nonsecure or in the secure alias. `Gtzc_Get_WatermarkRegion` returns the start address in the alias of the build.
+- `gtzc_Config_t` holds the tables `PeriphList`, `SramList`, `RegionList`, `IllegalAccessList` (each with its item count), `ConfigLock`,
+  `IllegalAccessCallback` and `IrqPriority`; the tables are applied in this order. The illegal access interrupt is enabled in Nvic only when a
+  callback is configured, the secure access is available and `IrqPriority` is not `GTZC_IRQ_PRIORITY_POLLED`; a callback needs the secure access
+  (otherwise `Gtzc_Init` fails).
+- `Gtzc_Task` is the polled alternative of the interrupt: with a callback and `IrqPriority` equal to `GTZC_IRQ_PRIORITY_POLLED` it reports the
+  pending events by the callback (it does nothing while the interrupt is enabled).
+- `Gtzc_Deinit` disables all illegal access reports and the interrupt and forgets the callback, but it keeps the attributes and **does not switch the
+  clock of the controller off** (RM0481 does not state that the protection stays in force with the clock off).
+- `Gtzc_Set_ConfigLock` locks the TZSC (`GTZC1_TZSC_CR.LCK`), for every SRAM the control register (`GLOCK`) and every super-block (`CFGLOCK`) and every
+  watermark subregion (`SRLOCK`); on STM32H503 only the subregion lock exists. After the lock every change of the locked part returns an error.
+- Not covered by the first version: the control bits `SRWILADIS` and `INVSECSTATE` of the MPCBB (secure read/write access to nonsecure SRAM blocks,
+  the clock security state of the SRAMs), the dynamic reassignment, the Cortex-M33 SAU, the partitioning of the flash.
+
+### Errata
+
+- ES0565 (STM32H562/H563/H573) 2.5.1: the SRAM of FDCAN2 shares 176 bytes with the 1-Kbyte unit of FDCAN1, which is protected by the attributes of
+  FDCAN1; FDCAN1 and FDCAN2 shall get the same security and privilege attribute (`GTZC_PERIPH_FDCAN1`, `GTZC_PERIPH_FDCAN2`). The module does not
+  enforce it.
+- ES0621 (STM32H523/H533) 2.2.6: an illegal access to an MPCBB block during an instruction cache refill can corrupt the next access (no workaround);
+  the module configuration does not change the behaviour.
+- The errata sheet of STM32H503 (ES0561) and the errata of the other lines available for this work (ES0565, ES0621) list no other item of the
+  GTZC; the errata sheet of the STM32H543/H553 and STM32H5E4/E5/F4/F5 lines was not available, so the errata of these lines are **unverified**.
+
+### Not verified
+
+The module was not run on hardware: the secure state paths (secure aliases, TZIC, watermark controller, lock), the interrupt, the read-back of locked
+registers and the clock behaviour need a board with the TrustZone enabled.
 
 ---
 
