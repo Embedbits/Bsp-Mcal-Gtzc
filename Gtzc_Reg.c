@@ -161,20 +161,24 @@ static const gtzc_RegDesc_t gtzc_RegDesc[ GTZC_REG_CNT ] =
 _Static_assert( ( sizeof( gtzc_RegDesc ) / sizeof( gtzc_RegDesc_t ) ) == GTZC_REG_CNT,
                  "Gtzc_Reg: gtzc_RegDesc has incorrect size." );
 
+/** \brief Distance of the last register of an array of consecutive registers (PRIVCFGR3, IER4) from the first one */
+#define GTZC_REG_TZSC_ARRAY_SPAN           ( 2u * sizeof( uint32_t ) )
+#define GTZC_REG_TZIC_ARRAY_SPAN           ( 3u * sizeof( uint32_t ) )
+
 /* The arrays of consecutive registers are addressed by the index: the registers must follow each other */
-_Static_assert( GTZC_TZSC_OFFSET( PRIVCFGR3 ) == ( GTZC_TZSC_OFFSET( PRIVCFGR1 ) + ( 2u * sizeof( uint32_t ) ) ),
+_Static_assert( GTZC_TZSC_OFFSET( PRIVCFGR3 ) == ( GTZC_TZSC_OFFSET( PRIVCFGR1 ) + GTZC_REG_TZSC_ARRAY_SPAN ),
                  "Gtzc_Reg: PRIVCFGR1 to PRIVCFGR3 are not consecutive." );
 _Static_assert( ( sizeof( ( (GTZC_MPCBB_TypeDef *)GTZC_NULL_PTR )->PRIVCFGR ) / sizeof( uint32_t ) ) ==
                   GTZC_MPCBB_ARRAY_CNT,
                  "Gtzc_Reg: PRIVCFGR array of the MPCBB has an unexpected size." );
 #if defined(GTZC_TZIC1)
-_Static_assert( GTZC_TZSC_OFFSET( SECCFGR3 ) == ( GTZC_TZSC_OFFSET( SECCFGR1 ) + ( 2u * sizeof( uint32_t ) ) ),
+_Static_assert( GTZC_TZSC_OFFSET( SECCFGR3 ) == ( GTZC_TZSC_OFFSET( SECCFGR1 ) + GTZC_REG_TZSC_ARRAY_SPAN ),
                  "Gtzc_Reg: SECCFGR1 to SECCFGR3 are not consecutive." );
-_Static_assert( GTZC_TZIC_OFFSET( IER4 ) == ( GTZC_TZIC_OFFSET( IER1 ) + ( 3u * sizeof( uint32_t ) ) ),
+_Static_assert( GTZC_TZIC_OFFSET( IER4 ) == ( GTZC_TZIC_OFFSET( IER1 ) + GTZC_REG_TZIC_ARRAY_SPAN ),
                  "Gtzc_Reg: IER1 to IER4 are not consecutive." );
-_Static_assert( GTZC_TZIC_OFFSET( SR4 ) == ( GTZC_TZIC_OFFSET( SR1 ) + ( 3u * sizeof( uint32_t ) ) ),
+_Static_assert( GTZC_TZIC_OFFSET( SR4 ) == ( GTZC_TZIC_OFFSET( SR1 ) + GTZC_REG_TZIC_ARRAY_SPAN ),
                  "Gtzc_Reg: SR1 to SR4 are not consecutive." );
-_Static_assert( GTZC_TZIC_OFFSET( FCR4 ) == ( GTZC_TZIC_OFFSET( FCR1 ) + ( 3u * sizeof( uint32_t ) ) ),
+_Static_assert( GTZC_TZIC_OFFSET( FCR4 ) == ( GTZC_TZIC_OFFSET( FCR1 ) + GTZC_REG_TZIC_ARRAY_SPAN ),
                  "Gtzc_Reg: FCR1 to FCR4 are not consecutive." );
 #endif
 

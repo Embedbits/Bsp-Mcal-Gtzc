@@ -107,7 +107,7 @@
 
 #if defined(UT_GTZC_SECURE_ACCESS_POSSIBLE)
 /** Interrupt handler registered by the module in the Nvic mock */
-static nvic_IsrCallback_t utGtzc_IsrHandler = NULL;
+static nvic_IsrCallback_t utGtzc_IsrHandler = GTZC_NULL_PTR;
 #endif /* UT_GTZC_SECURE_ACCESS_POSSIBLE */
 
 /** Sources reported to the illegal access callback */
@@ -144,7 +144,7 @@ void setUp( void )
     TEST_ASSERT_EQUAL( REGMEM_REQUEST_OK, RegMem_Reset() );
 
 #if defined(UT_GTZC_SECURE_ACCESS_POSSIBLE)
-    utGtzc_IsrHandler = NULL;
+    utGtzc_IsrHandler = GTZC_NULL_PTR;
 #endif /* UT_GTZC_SECURE_ACCESS_POSSIBLE */
     utGtzc_CbCnt      = 0u;
 
@@ -175,7 +175,7 @@ static void UtGtzc_Expect_Start( flash_FunctionState_t tzState )
 
     tzRet.TzState = tzState;
 
-    Flash_Get_TrustZoneState_ExpectAndReturn( NULL, FLASH_REQUEST_OK );
+    Flash_Get_TrustZoneState_ExpectAndReturn( GTZC_NULL_PTR, FLASH_REQUEST_OK );
     Flash_Get_TrustZoneState_IgnoreArg_state();
     Flash_Get_TrustZoneState_ReturnThruPtr_state( &tzRet );
     Rcc_Set_PeriphActive_ExpectAndReturn( RCC_PERIPH_GTZC1, RCC_REQUEST_OK );
@@ -404,7 +404,7 @@ void Ut_Gtzc_Init_FlashStateError_ReturnsErrorAndStaysUninitialized( void )
     gtzc_Config_t    config = UtGtzc_Get_Config();
     gtzc_Attribute_t attribute;
 
-    Flash_Get_TrustZoneState_ExpectAndReturn( NULL, FLASH_REQUEST_ERROR );
+    Flash_Get_TrustZoneState_ExpectAndReturn( GTZC_NULL_PTR, FLASH_REQUEST_ERROR );
     Flash_Get_TrustZoneState_IgnoreArg_state();
 
     TEST_ASSERT_EQUAL( GTZC_REQUEST_ERROR, Gtzc_Init( &config ) );
@@ -426,7 +426,7 @@ void Ut_Gtzc_Init_RccError_ReturnsErrorAndStaysUninitialized( void )
 
     tzRet.TzState = FLASH_FUNCTION_INACTIVE;
 
-    Flash_Get_TrustZoneState_ExpectAndReturn( NULL, FLASH_REQUEST_OK );
+    Flash_Get_TrustZoneState_ExpectAndReturn( GTZC_NULL_PTR, FLASH_REQUEST_OK );
     Flash_Get_TrustZoneState_IgnoreArg_state();
     Flash_Get_TrustZoneState_ReturnThruPtr_state( &tzRet );
     Rcc_Set_PeriphActive_ExpectAndReturn( RCC_PERIPH_GTZC1, RCC_REQUEST_ERROR );
@@ -3562,13 +3562,13 @@ void Ut_Gtzc_Get_IrqPriority_SecureAccess_ReadsFromNvic( void )
 
     UtGtzc_Init_Tz();
 
-    Nvic_Get_PeriphIrq_Prio_ExpectAndReturn( NVIC_PERIPH_IRQ_GTZC, NULL, NVIC_REQUEST_OK );
+    Nvic_Get_PeriphIrq_Prio_ExpectAndReturn( NVIC_PERIPH_IRQ_GTZC, GTZC_NULL_PTR, NVIC_REQUEST_OK );
     Nvic_Get_PeriphIrq_Prio_IgnoreArg_irqPrio();
     Nvic_Get_PeriphIrq_Prio_ReturnThruPtr_irqPrio( &prioRet );
     TEST_ASSERT_EQUAL( GTZC_REQUEST_OK, Gtzc_Get_IrqPriority( &irqPriority ) );
     TEST_ASSERT_EQUAL_UINT32( UT_GTZC_IRQ_PRIO, irqPriority );
 
-    Nvic_Get_PeriphIrq_Prio_ExpectAndReturn( NVIC_PERIPH_IRQ_GTZC, NULL, NVIC_REQUEST_ERROR );
+    Nvic_Get_PeriphIrq_Prio_ExpectAndReturn( NVIC_PERIPH_IRQ_GTZC, GTZC_NULL_PTR, NVIC_REQUEST_ERROR );
     Nvic_Get_PeriphIrq_Prio_IgnoreArg_irqPrio();
     TEST_ASSERT_EQUAL( GTZC_REQUEST_ERROR, Gtzc_Get_IrqPriority( &irqPriority ) );
 #else
